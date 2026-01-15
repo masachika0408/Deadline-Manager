@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>期限管理マネージャー</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        /* カレンダーのセル */
+        .calendar-table td { height: 120px; vertical-align: top; width: 14%; font-size: 0.9em; }
+        .date-num { font-weight: bold; display: block; margin-bottom: 5px; }
+        
+        /* カレンダー内のタスクアイテム */
+        .item-badge { 
+            display: block; 
+            margin-bottom: 2px; 
+            color: white; 
+            padding: 2px 4px; 
+            border-radius: 4px; 
+            font-size: 0.8em; 
+            overflow: hidden; 
+            text-overflow: ellipsis; 
+            white-space: nowrap;
+            position: relative; /* ツールチップの基準位置 */
+            cursor: pointer;
+        }
+        .item-badge:hover { opacity: 0.9; color: white;}
+
+        /* --- カスタムツールチップ（吹き出し）の設定 --- */
+        .tooltip-text {
+            visibility: hidden; /* 最初は隠す */
+            width: 220px;       /* 吹き出しの幅 */
+            background-color: #333; /* 黒背景 */
+            color: #fff;        /* 白文字 */
+            text-align: left;
+            border-radius: 6px;
+            padding: 10px;
+            
+            /* 位置調整（アイテムの真上に表示） */
+            position: absolute;
+            z-index: 1000;
+            bottom: 110%;
+            left: 50%;
+            transform: translateX(-50%);
+            
+            /* アニメーション */
+            opacity: 0;
+            transition: opacity 0.2s;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.4);
+            white-space: normal; /* 文章の折り返しを許可 */
+            font-size: 0.9em;
+            pointer-events: none; /* マウスの邪魔をしない */
+        }
+
+        /* 吹き出しの下の三角 */
+        .tooltip-text::after {
+            content: "";
+            position: absolute;
+            top: 100%; /* 本体の下 */
+            left: 50%;
+            margin-left: -5px;
+            border-width: 5px;
+            border-style: solid;
+            border-color: #333 transparent transparent transparent;
+        }
+
+        /* マウスを乗せた時に表示 */
+        .item-badge:hover .tooltip-text {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        /* カテゴリの小さなバッジ */
+        .cat-badge { font-size: 0.7em; opacity: 0.9; margin-right: 3px; background-color: rgba(255,255,255,0.8); color: #333; padding: 0px 3px; border-radius: 2px;}
+    </style>
+</head>
+<body class="bg-light">
+<div class="container py-4">
+    
+<div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
+        <h1 class="h3 mb-0">📅 Universal Deadline Manager</h1>
+        <div>
+            <span class="me-2 text-muted small">ログイン中: <strong>{{ current_user['username'] }}</strong></span>
+            
+            <a href="/settings" class="btn btn-outline-secondary btn-sm me-1">⚙️ 設定</a>
+            <a href="/logout" class="btn btn-outline-danger btn-sm">ログアウト</a>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-4 mb-4">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-primary text-white">新規登録</div>
+                <div class="card-body">
+                    <form action="/add" method="POST">
+                        <div class="mb-2">
+                            <label class="form-label text-muted small">カテゴリ</label>
+                            <input type="text" name="category" class="form-control" placeholder="例: 免許, 大学, 買い物" list="cat-list" required>
+                            <datalist id="cat-list">
+                                <option value="大学">
+                                <option value="行政手続">
+                                <option value="支払い">
+                                <option value="家事">
+                                <option value="趣味">
+                            </datalist>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label text-muted small">項目名</label>
+                            <input type="text" name="title" class="form-control" placeholder="例: レポート提出" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label text-muted small">期限日</label>
+                            <input type="date" name="deadline" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-muted small">メモ</label>
+                            <textarea name="memo" class="form-control" rows="2" placeholder="詳細や必要なものなど"></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">追加する</button>
+                    </form>
+                </div>
+            </div>
+
+            <h5 class="mb-3">🔥 期限リスト</h5>
+            <div class="list-group shadow-sm" style="max-height: 500px; overflow-y: auto;">
+                {% for item in items %}
+                <div class="list-group-item list-group-item-action">
+                    <div class="d-flex w-100 justify-content-between">
+                        <small class="text-muted">📂 {{ item.category }}</small>
+                        {% if item.deadline < today_str %}
+                            <span class="badge bg-danger">期限切れ</span>
+                        {% elif item.deadline == today_str %}
+                            <span class="badge bg-warning text-dark">今日まで</span>
+                        {% else %}
+                            <small class="text-primary">{{ item.deadline }}</small>
+                        {% endif %}
+                    </div>
+                    <h5 class="mb-1 mt-1">{{ item.title }}</h5>
+                    {% if item.memo %}
+                        <p class="mb-1 small text-secondary">📝 {{ item.memo }}</p>
+                    {% endif %}
+                    <div class="text-end mt-2">
+                        <a href="/complete/{{ item.id }}" class="btn btn-sm btn-outline-success">完了</a>
+                    </div>
+                </div>
+                {% else %}
+                <div class="list-group-item text-center text-muted">予定はありません 🎉</div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <h3 class="text-center mb-4">{{ year }}年 {{ month }}月</h3>
+                    <table class="table table-bordered calendar-table mb-0">
+                        <thead class="table-light text-center">
+                            <tr>
+                                <th class="text-danger">日</th><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th class="text-primary">土</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for week in month_days %}
+                            <tr>
+                                {% for day in week %}
+                                <td {% if day == 0 %}class="bg-light"{% endif %}>
+                                    {% if day != 0 %}
+                                        <span class="date-num">{{ day }}</span>
+                                        {% if day in items_by_date %}
+                                            {% for item in items_by_date[day] %}
+                                                <div class="item-badge bg-primary">
+                                                    <span class="cat-badge">{{ item.category }}</span>
+                                                    {{ item.title }}
+                                                    
+                                                    <span class="tooltip-text">
+                                                        <strong class="d-block mb-1 border-bottom pb-1">{{ item.title }}</strong>
+                                                        <small>📅 期限: {{ item.deadline }}</small><br>
+                                                        <small>📂 カテゴリ: {{ item.category }}</small>
+                                                        {% if item.memo %}
+                                                            <div class="mt-2 text-warning small">📝 メモ:</div>
+                                                            <div class="small">{{ item.memo }}</div>
+                                                        {% endif %}
+                                                    </span>
+                                                </div>
+                                            {% endfor %}
+                                        {% endif %}
+                                    {% endif %}
+                                </td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
